@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>Store Manager Pro</title>
+  
+  <!-- Capacitor Core -->
+  <script type="module" src="/src/main.tsx"></script>
+  
+  <!-- PWA Meta Tags -->
+  <meta name="application-name" content="Store Manager Pro">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Store Manager">
+  <meta name="description" content="Mobile store management system for inventory tracking and product location">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#030213">
+  
+  <!-- PWA Icons -->
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icon-192.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="mask-icon" href="/icon-192.png" color="#030213">
+  <link rel="shortcut icon" href="/icon-192.png">
+  
+  <!-- Apple Splash Screens -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  
+  <!-- Microsoft Meta Tags -->
+  <meta name="msapplication-TileColor" content="#030213">
+  <meta name="msapplication-tap-highlight" content="no">
+  
+  <!-- Security -->
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="referrer" content="no-referrer">
+  
+  <style>
+    /* Critical CSS for initial load */
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+      background-color: #ffffff;
+      color: #030213;
+    }
+    
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background-color: #ffffff;
+    }
+    
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #e9ebef;
+      border-top: 4px solid #030213;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .install-prompt {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      right: 20px;
+      background: #030213;
+      color: white;
+      padding: 16px;
+      border-radius: 10px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 1000;
+    }
+    
+    .install-prompt button {
+      background: white;
+      color: #030213;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    
+    .offline-indicator {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: #d4183d;
+      color: white;
+      text-align: center;
+      padding: 8px;
+      z-index: 1001;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Offline Indicator -->
+  <div id="offline-indicator" class="offline-indicator">
+    📱 You're offline - using cached data
+  </div>
+  
+  <!-- Install Prompt -->
+  <div id="install-prompt" class="install-prompt">
+    <span>📱 Install Store Manager for the best experience</span>
+    <button id="install-button">Install</button>
+    <button id="dismiss-install" style="background: transparent; color: white;">✕</button>
+  </div>
+  
+  <!-- Loading Screen -->
+  <div id="loading" class="loading">
+    <div class="loading-spinner"></div>
+  </div>
+  
+  <!-- App Root -->
+  <div id="root"></div>
+  
+  <script>
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then((registration) => {
+            console.log('Service Worker registered successfully:', registration.scope);
+          })
+          .catch((error) => {
+            console.log('Service Worker registration failed:', error);
+          });
+      });
+    }
+    
+    // PWA Install Prompt
+    let deferredPrompt;
+    const installPrompt = document.getElementById('install-prompt');
+    const installButton = document.getElementById('install-button');
+    const dismissInstall = document.getElementById('dismiss-install');
+    
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      
+      // Show install prompt if not already installed
+      if (!window.matchMedia('(display-mode: standalone)').matches) {
+        installPrompt.style.display = 'flex';
+      }
+    });
+    
+    installButton.addEventListener('click', () => {
+      installPrompt.style.display = 'none';
+      
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choiceResult) => {
+          if (choiceResult.outcome === 'accepted') {
+            console.log('User accepted the install prompt');
+          }
+          deferredPrompt = null;
+        });
+      }
+    });
+    
+    dismissInstall.addEventListener('click', () => {
+      installPrompt.style.display = 'none';
+      localStorage.setItem('installPromptDismissed', 'true');
+    });
+    
+    // Hide install prompt if already dismissed
+    if (localStorage.getItem('installPromptDismissed') === 'true') {
+      installPrompt.style.display = 'none';
+    }
+    
+    // Offline/Online Detection
+    const offlineIndicator = document.getElementById('offline-indicator');
+    
+    function updateOnlineStatus() {
+      if (navigator.onLine) {
+        offlineIndicator.style.display = 'none';
+        // Trigger sync when back online
+        if ('serviceWorker' in navigator && 'sync' in window.ServiceWorkerRegistration.prototype) {
+          navigator.serviceWorker.ready.then((registration) => {
+            return registration.sync.register('background-sync');
+          });
+        }
+      } else {
+        offlineIndicator.style.display = 'block';
+      }
+    }
+    
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+    
+    // Hide loading screen when app loads
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => {
+        const loading = document.getElementById('loading');
+        if (loading) {
+          loading.style.display = 'none';
+        }
+      }, 1000);
+    });
+  </script>
+</body>
+</html>
